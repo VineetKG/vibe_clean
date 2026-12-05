@@ -51,7 +51,7 @@ public enum Digest {
 
     public static func facts(history: SpaceHistory, categories: [CleanupCategory], now: Date = Date()) -> DigestFacts? {
         let samples = history.samples
-            .filter { $0.date >= now.addingTimeInterval(-window) && $0.date <= now }
+            .filter { !($0.date < now.addingTimeInterval(-window)) && !(now < $0.date) }
             .sorted { $0.date < $1.date }
         guard let first = samples.first, let last = samples.last,
               last.date.timeIntervalSince(first.date) >= minimumPeriod
@@ -65,7 +65,7 @@ public enum Digest {
 
         // Compare with the oldest scan in the period that is at least a day old.
         let baseline = history.scans
-            .filter { $0.date >= first.date.addingTimeInterval(-86_400) && now.timeIntervalSince($0.date) >= 86_400 }
+            .filter { !($0.date < first.date.addingTimeInterval(-86_400)) && now.timeIntervalSince($0.date) >= 86_400 }
             .min { $0.date < $1.date }
 
         var changes: [CategoryChange] = []
