@@ -106,7 +106,7 @@ public struct SpaceHistory: Codable, Sendable, Equatable {
     /// How fast free space is shrinking over the last `window`, ignoring jumps up from cleanups
     /// (otherwise cleaning 20 GB would make it look like the disk is emptying itself).
     public func trend(now: Date = Date(), window: TimeInterval = 7 * 86_400) -> SpaceTrend? {
-        let recent = samples.filter { $0.date >= now.addingTimeInterval(-window) }.sorted { $0.date < $1.date }
+        let recent = samples.filter { !($0.date < now.addingTimeInterval(-window)) }.sorted { $0.date < $1.date }
         guard recent.count >= 3, let first = recent.first, let last = recent.last else { return nil }
         let span = last.date.timeIntervalSince(first.date)
         guard span >= 12 * 3600 else { return nil }
@@ -138,7 +138,7 @@ public struct SpaceHistory: Codable, Sendable, Equatable {
 
     /// Samples from the last `window`, for the sparkline.
     public func recentSamples(now: Date = Date(), window: TimeInterval = 7 * 86_400) -> [SpaceSample] {
-        samples.filter { $0.date >= now.addingTimeInterval(-window) }
+        samples.filter { !($0.date < now.addingTimeInterval(-window)) }
     }
 }
 
