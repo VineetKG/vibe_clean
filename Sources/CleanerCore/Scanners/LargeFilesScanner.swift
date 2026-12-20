@@ -166,8 +166,21 @@ public struct LargeFilesScanner: CleanupScanner {
         let found = Self.findLargeFiles(
             in: roots, minimumSize: context.largeFileMinimumSize, mediumVideoSize: mediumVideoSize, skipFilesDirectlyIn: [downloads]
         )
-        return found.videosByFolder.compactMap { videoFolderItem($0.key, videos: $0.value, context: context) }
-            + found.files.map { file in
+        // Big files and videos in a capture folder go to the Trash with it, so they aren't listed again.
+        let captures = context.runsSystemCommands
+            ? CaptureFolders.find(
+                inRepositories: CaptureFolders.repositories(holding: context.allProjects(), home: context.home),
+                minimumSize: context.largeFileMinimumSize
+            )
+            : []
+        let capturePaths = captures.map { $0.url.standardizedFileURL.path + "/" }
+        let isInCapture = { (url: URL) in
+            let path = url.standardizedFileURL.path + "/"
+            return capturePaths.contains { path.hasPrefix($0) }
+        }
+        return captures.map { captureItem($0, context: context) }
+            + found.videosByFolder.filter { !isInCapture($0.key) }.compactMap { videoFolderItem($0.key, videos: $0.value, context: context) }
+            + found.files.filter { !isInCapture($0.url) }.map { file in
                 let kind = FileKind.of(file.url)
                 let opened = FileDates.lastOpened(file.url)
                 return CleanupItem(
@@ -207,6 +220,31 @@ public struct LargeFilesScanner: CleanupScanner {
             revealURL: folder,
             lastUsed: urls.compactMap(FileInfo.modificationDate).max(),
             dateKind: .modified
+        )
+    }
+
+    /// A folder of recordings, renders or screenshots in a repository that may not be needed anymore.
+    func captureItem(_ capture: CaptureFolders.Capture, context: ScanContext) -> CleanupItem {
+        let folder = capture.url
+        let files = ProjectFacts.count(capture.mediaFiles, "media file")
+        let why = capture.newerSibling.map { "\($0) next to it is newer." }
+            ?? capture.lastChange.map { "Nothing in it changed since \($0.formatted(date: .abbreviated, time: .omitted))." }
+            ?? ""
+        return CleanupItem(
+            id: "captures:\(folder.path)",
+            title: folder.lastPathComponent,
+            detail: "Captures · \(PathFormat.abbreviated(folder.deletingLastPathComponent(), home: context.home))",
+            size: capture.size,
+            safety: .personal,
+            action: .moveToTrash([folder]),
+            reason: "\(files) that git ignores, so a tool or script made them rather than the project tracking them. "
+                + "\(why) Keep it if you still compare against it.",
+            cost: Self.trashCost,
+            afterCleaning: Self.trashAfterCleaning,
+            revealURL: folder,
+            lastUsed: capture.lastChange,
+            dateKind: .modified,
+            mayNotBeNeeded: capture.mayNotBeNeeded()
         )
     }
 

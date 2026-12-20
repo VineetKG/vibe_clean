@@ -456,6 +456,7 @@ private struct ItemRow: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                mayNotBeNeededLine
                 costLine
                 suggestionLine
                 projectLine
@@ -491,6 +492,24 @@ private struct ItemRow: View {
             Button("About this item") { showsInfo = true }
             Button("Reveal in Finder") { model.reveal(item) }
                 .disabled(item.revealURL == nil)
+        }
+    }
+
+    /// Why it may not be needed anymore. First, because it's the reason to look at the row at all.
+    @ViewBuilder
+    private var mayNotBeNeededLine: some View {
+        if let hint = item.mayNotBeNeeded {
+            Label {
+                Text("May not be needed: \(hint)")
+            } icon: {
+                Image(systemName: "archivebox")
+            }
+            .font(.caption)
+            .foregroundStyle(.indigo)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .labelStyle(CompactLabelStyle())
+            .help("May not be needed anymore: \(hint)")
         }
     }
 
@@ -656,6 +675,12 @@ private struct ItemInfoView: View {
                             .font(.caption2)
                             .foregroundStyle(Palette.purple)
                     }
+                }
+            }
+
+            if let hint = item.mayNotBeNeeded {
+                section("May not be needed anymore", symbol: "archivebox") {
+                    Text(hint.prefix(1).uppercased() + String(hint.dropFirst()) + ".")
                 }
             }
 
