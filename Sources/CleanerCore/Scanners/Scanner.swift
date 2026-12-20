@@ -198,7 +198,8 @@ extension CleanupItem {
         afterCleaning: String? = nil,
         revealURL: URL? = nil,
         blockers: [Blocker] = [],
-        lastUsed: Date? = nil
+        lastUsed: Date? = nil,
+        mayNotBeNeeded: String? = nil
     ) -> CleanupItem? {
         let existing = urls.filter(FileInfo.exists)
         guard !existing.isEmpty else { return nil }
@@ -219,7 +220,8 @@ extension CleanupItem {
             afterCleaning: fill(afterCleaning),
             revealURL: revealURL ?? existing.first,
             blockers: blockers,
-            lastUsed: lastUsed
+            lastUsed: lastUsed,
+            mayNotBeNeeded: mayNotBeNeeded
         )
     }
 }

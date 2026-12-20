@@ -120,6 +120,9 @@ public struct CleanupItem: Identifiable, Sendable, Hashable {
     public var project: ProjectProfile?
     /// For git worktrees: its repository, branch, and whether everything in it is merged.
     public var worktree: WorktreeInfo?
+    /// Why it may not be needed anymore, as a phrase that finishes "May not be needed: …" ("merged into main",
+    /// "not used for 4 months"). A hint for you, not a decision: the safety tier still says what cleaning costs.
+    public var mayNotBeNeeded: String?
     /// Every folder in the action was confirmed ignored by git, with nothing tracked inside.
     public var checkedWithGit: Bool
     /// Folders that matched a rule but were left out, and why (for example "not ignored by git").
@@ -142,6 +145,7 @@ public struct CleanupItem: Identifiable, Sendable, Hashable {
         dateKind: DateKind = .used,
         project: ProjectProfile? = nil,
         worktree: WorktreeInfo? = nil,
+        mayNotBeNeeded: String? = nil,
         checkedWithGit: Bool = false,
         skipped: [SkippedFolder] = []
     ) {
@@ -161,6 +165,7 @@ public struct CleanupItem: Identifiable, Sendable, Hashable {
         self.dateKind = dateKind
         self.project = project
         self.worktree = worktree
+        self.mayNotBeNeeded = mayNotBeNeeded
         self.checkedWithGit = checkedWithGit
         self.skipped = skipped
     }

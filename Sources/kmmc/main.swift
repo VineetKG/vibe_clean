@@ -71,6 +71,9 @@ case "scan":
             case .personal: "[to trash] "
             }
             print("   \(size) \(badge)\(item.title)\(item.detail.map { " — \($0)" } ?? "")")
+            if let hint = item.mayNotBeNeeded {
+                print("              ? may not be needed: \(hint)")
+            }
             for kept in item.skipped {
                 print("              kept \(kept.url.lastPathComponent)/ (\(kept.reason))")
             }

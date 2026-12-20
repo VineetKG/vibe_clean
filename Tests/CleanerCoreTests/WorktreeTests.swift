@@ -91,7 +91,8 @@ import Testing
         let items = items(in: home)
         let item = try #require(items["feat"])
         #expect(item.safety == .safe)
-        #expect(item.detail == "Merged into main")
+        #expect(item.detail == nil)
+        #expect(item.mayNotBeNeeded == "merged into main")
         #expect(item.reason?.hasPrefix("Claude Code worktree of app, on feat. Everything committed in it is in main") == true)
         #expect(item.size >= 2_000_000)
         guard case .removeWorktree(let gitDir, let worktree, let head) = item.action else { Issue.record("expected removeWorktree"); return }
@@ -184,7 +185,7 @@ import Testing
         let item = try #require(items["rendered"])
         #expect(item.safety == .review)
         #expect(item.costLevel == .dataLoss)
-        #expect(item.detail == "Merged into main · 3 files only it has")
+        #expect(item.detail == "3 files only it has")
         #expect(item.reason?.contains("It also has 3 files git ignores that the main checkout doesn't have (out/final.mp4, local.properties and 1 more)") == true)
         #expect(item.action.removesWorktree)
     }
@@ -196,7 +197,7 @@ import Testing
         let item = try #require(WorktreesScanner(inUseWithin: 0).item(for: try info(feat, in: home), openBy: ["claude", "zsh"]))
         #expect(item.safety == .review)
         #expect(item.costLevel == .loseOption)
-        #expect(item.detail == "Merged into main · open in claude")
+        #expect(item.detail == "open in claude")
         #expect(item.reason?.contains("It's open right now in claude and zsh.") == true)
     }
 

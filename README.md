@@ -83,9 +83,9 @@ access to Documents, Desktop and Downloads.
 
 | Kind | Meaning | Examples |
 |---|---|---|
-| Safe | The owning tool recreates it. Cost: a slower next build or a re-download. | DerivedData, project build folders, merged git worktrees, Gradle build cache, npm/pnpm caches, unavailable simulators, Remotion bundles and other temp-folder leftovers, browser caches, the current IDE's indexes |
-| Review | Probably not needed, but worth a look. | iOS DeviceSupport, simulator runtimes, apps and data on a simulator, old Android Studio versions, Gradle dependencies, CocoaPods specs repo, older SDK platforms, unused Docker images and volumes, Codex and Claude Code conversations older than 30 days |
-| My files | Your own files. Only ever moved to the Trash, with a suggestion for each. | Installers, archives already extracted, APK/IPA builds, videos, folders of smaller videos that add up (screen recordings), VM disks, ML models, old downloads |
+| Safe | The owning tool recreates it. Cost: a slower next build or a re-download. | DerivedData, project build folders, merged git worktrees, Gradle build cache, npm/pnpm caches, unavailable simulators, test simulator clones, Remotion bundles and other temp-folder leftovers, browser caches, the current IDE's indexes |
+| Review | Probably not needed, but worth a look. | iOS DeviceSupport, simulator runtimes, apps and data on a simulator, simulators not opened in 3 months, old Android Studio versions, Gradle dependencies, CocoaPods specs repo, older SDK platforms, unused Docker images and volumes, Codex and Claude Code conversations older than 30 days |
+| My files | Your own files. Only ever moved to the Trash, with a suggestion for each. | Installers, archives already extracted, APK/IPA builds, videos, folders of smaller videos that add up (screen recordings), old capture folders in your repositories, VM disks, ML models, old downloads |
 
 Caches are deleted permanently (moving gigabytes of caches to the Trash frees nothing); your own files
 go to the Trash.
@@ -200,6 +200,23 @@ prints it; `--sample` shows a made-up week.
 
 The summary is written by the app, not a language model: in testing, Apple's on-device model reworded it
 accurately but kept dropping the most useful details (which item grew, the pace, what you cleaned).
+
+## May not be needed anymore
+
+Some rows say why the item may not be needed anymore ("May not be needed: merged into main"). It's a hint,
+not a decision: the tier still says what cleaning costs, and nothing is cleaned until you select it and confirm.
+
+- **Merged git worktrees**: everything in them is in the main branch.
+- **Test simulator clones** (`~/Library/Developer/XCTestDevices`): copies of your simulators Xcode makes for
+  parallel and UI test runs and keeps. Safe; removed with `xcrun simctl --set … delete all`.
+- **Simulators not opened in 3 months**: Review, removed with `xcrun simctl delete`, apps and data included.
+  Their data isn't offered separately.
+- **Old captures**: folders of recordings, renders, screenshots or frames that git ignores in your repositories
+  (at least 80% media by size). In a series (`captures/pass10` … `pass17`) every pass but the newest is listed;
+  a lone folder is listed once nothing in it changed for a month. They go to the Trash, and their big files
+  aren't listed again under Large files.
+- **DerivedData** whose project is gone, **simulator runtimes** no simulator uses, and **device symbols** with
+  a newer version for the same device.
 
 ## Temporary files
 

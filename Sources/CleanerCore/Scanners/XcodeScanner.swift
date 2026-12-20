@@ -35,6 +35,7 @@ public struct XcodeScanner: CleanupScanner {
             afterCleaning: "Simulators rebuild these caches on their next launch.",
             blockers: [.simulator]
         ) })
+        probes.append(.one { Self.testClonesItem(context) })
         if context.runsSystemCommands {
             probes.append(ItemProbe { simulators(context) })
         }
@@ -83,7 +84,8 @@ public struct XcodeScanner: CleanupScanner {
                 costLevel: projectIsGone ? nil : .rebuild,
                 afterCleaning: "Xcode rebuilds and re-indexes the project the next time you build it.",
                 blockers: [.xcode],
-                lastUsed: lastUsed
+                lastUsed: lastUsed,
+                mayNotBeNeeded: projectIsGone ? "its project no longer exists" : nil
             ) })
         }
         probes.append(.one { [shared] in CleanupItem.folders(
@@ -188,6 +190,7 @@ public struct XcodeScanner: CleanupScanner {
                 } else {
                     reason = "Symbols Xcode needs to debug apps on \(device) running \(version)."
                 }
+                let hasNewer = entry.map { !newestPerDevice.contains($0.folderName) } ?? false
                 probes.append(.one { CleanupItem.folders(
                     id: "xcode.devicesupport:\(folder.path)",
                     title: title,
@@ -199,7 +202,8 @@ public struct XcodeScanner: CleanupScanner {
                     costLevel: .redownload,
                     afterCleaning: "Xcode copies the symbols again when you connect a device running \(version). It takes a few minutes and needs that device.",
                     blockers: [.xcode],
-                    lastUsed: FileInfo.modificationDate(folder)
+                    lastUsed: FileInfo.modificationDate(folder),
+                    mayNotBeNeeded: hasNewer ? "a newer version for this device is here" : nil
                 ) })
             }
         }
@@ -246,7 +250,12 @@ public struct XcodeScanner: CleanupScanner {
         if let item = Self.unavailableSimulatorsItem(devices, context: context) {
             items.append(item)
         }
-        items += devices.compactMap { Self.simulatorDataItem($0) }
+        let unused = Self.unusedSimulators(devices)
+        if let item = Self.unusedSimulatorsItem(unused, context: context) {
+            items.append(item)
+        }
+        let unusedIDs = Set(unused.map(\.udid))
+        items += devices.filter { !unusedIDs.contains($0.udid) }.compactMap { Self.simulatorDataItem($0) }
 
         for runtime in SimulatorRuntime.load() where runtime.deletable {
             let users = devices.filter { $0.isAvailable && $0.runtimeIdentifier == runtime.runtimeIdentifier }.count
@@ -267,7 +276,8 @@ public struct XcodeScanner: CleanupScanner {
                     : "\(size) re-download from Apple, and \(ProjectFacts.count(users, "simulator")) stop working until then",
                 costLevel: .redownload,
                 afterCleaning: "Download it again in Xcode → Settings → Components to test on \(name).",
-                blockers: [.simulator, .xcode]
+                blockers: [.simulator, .xcode],
+                mayNotBeNeeded: users == 0 ? "no simulator uses it" : nil
             ))
         }
         return items
@@ -322,6 +332,74 @@ extension XcodeScanner {
             revealURL: data,
             blockers: [.simulator],
             lastUsed: device.lastUsed
+        )
+    }
+}
+
+extension XcodeScanner {
+    /// Where Xcode keeps the simulator clones it makes to run tests in parallel.
+    static let testDevicesFolder = "Library/Developer/XCTestDevices"
+
+    /// Clones of your simulators that Xcode makes for parallel and UI test runs and keeps afterwards. Each one is
+    /// a full simulator with the app under test installed, so they add up fast. Xcode makes new ones on the next
+    /// parallel run.
+    static func testClonesItem(_ context: ScanContext) -> CleanupItem? {
+        let root = context.path(testDevicesFolder)
+        let clones = FileInfo.subdirectories(of: root)
+        guard !clones.isEmpty else { return nil }
+        return CleanupItem(
+            id: "xcode.test-clones",
+            title: "Test simulator clones",
+            detail: "\(ProjectFacts.count(clones.count, "clone")) from parallel test runs",
+            size: DirectorySize.reclaimableSize(of: clones),
+            safety: .safe,
+            // simctl keeps the clone set's own list of devices in step; deleting the folders would leave it stale.
+            action: .command(executable: "/usr/bin/xcrun", arguments: ["simctl", "--set", root.path, "delete", "all"]),
+            reason: "Copies of your simulators that Xcode makes to run tests in parallel, and keeps after the run.",
+            cost: "The next parallel test run takes longer to start",
+            costLevel: .rebuild,
+            afterCleaning: "Removed with xcrun simctl delete. Xcode clones your simulators again the next time tests run in parallel.",
+            revealURL: root,
+            blockers: [.simulator, .xcode],
+            lastUsed: clones.compactMap(FileInfo.modificationDate).max(),
+            mayNotBeNeeded: "left over from test runs"
+        )
+    }
+
+    /// Simulators not opened for this long are offered for removal.
+    static let unusedSimulatorAge: TimeInterval = 90 * 86_400
+
+    /// Simulators that weren't opened in the last 3 months and aren't running. Ones never opened are left out:
+    /// they hold next to nothing, and Xcode makes them for each new runtime.
+    static func unusedSimulators(_ devices: [SimulatorDevice], now: Date = Date()) -> [SimulatorDevice] {
+        devices.filter { device in
+            guard device.isAvailable, device.state != "Booted", let lastUsed = device.lastUsed else { return false }
+            return now.timeIntervalSince(lastUsed) >= unusedSimulatorAge
+        }
+        .sorted { $0.udid < $1.udid }
+    }
+
+    /// Removes simulators you stopped using, apps and data included, with `xcrun simctl delete`.
+    static func unusedSimulatorsItem(_ unused: [SimulatorDevice], context: ScanContext) -> CleanupItem? {
+        guard !unused.isEmpty else { return nil }
+        let folders = unused.map { context.path("Library/Developer/CoreSimulator/Devices/\($0.udid)") }
+        let names = WorktreesScanner.list(unused.map(\.name), limit: 3)
+        return CleanupItem(
+            id: "xcode.simulators.unused",
+            title: "Simulators not used in 3 months",
+            detail: names,
+            size: DirectorySize.reclaimableSize(of: folders),
+            safety: .review,
+            action: .command(executable: "/usr/bin/xcrun", arguments: ["simctl", "delete"] + unused.map(\.udid)),
+            reason: "\(ProjectFacts.count(unused.count, "simulator")) nobody opened in 3 months or more: \(names). "
+                + "Each keeps the apps installed on it and everything they saved.",
+            cost: "Their apps and data are deleted",
+            costLevel: .dataLoss,
+            afterCleaning: "Removed with xcrun simctl delete. Add one again in Xcode → Window → Devices and Simulators.",
+            revealURL: context.path("Library/Developer/CoreSimulator/Devices"),
+            blockers: [.simulator],
+            lastUsed: unused.compactMap(\.lastUsed).max(),
+            mayNotBeNeeded: "not opened in 3 months"
         )
     }
 }

@@ -48,7 +48,7 @@ public struct WorktreesScanner: CleanupScanner {
         case .contained?, nil: "Everything committed in it is in \(base)"
         }
         var reason = "\(info.summary). \(merged), and nothing is uncommitted."
-        var details = ["Merged into \(base)"]
+        var details: [String] = []
         var cost = "Its build outputs and other ignored files go with it"
         var costLevel = CostLevel.rebuild
 
@@ -81,7 +81,7 @@ public struct WorktreesScanner: CleanupScanner {
         return CleanupItem(
             id: "worktree:\(info.path.path)",
             title: info.name,
-            detail: details.joined(separator: " · "),
+            detail: details.isEmpty ? nil : details.joined(separator: " · "),
             size: DirectorySize.reclaimableSize(of: info.path),
             safety: isSafe ? .safe : .review,
             action: .removeWorktree(gitDir: info.gitDir, worktree: info.path, head: info.head),
@@ -92,7 +92,8 @@ public struct WorktreesScanner: CleanupScanner {
                 ?? "Removed with git worktree remove. Its commits stay in \(base).",
             revealURL: info.path,
             lastUsed: info.lastActivity,
-            worktree: info
+            worktree: info,
+            mayNotBeNeeded: "merged into \(base)"
         )
     }
 
